@@ -1,0 +1,126 @@
+// schema.prisma
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_PRISMA_URL") // uses connection pooling
+}
+
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "binary"
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String  @map("user_id")
+  type               String
+  provider           String
+  providerAccountId  String  @map("provider_account_id")
+  refresh_token      String?
+  access_token       String?
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?
+  session_state      String?
+  oauth_token_secret String?
+  oauth_token        String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id              String       @id @default(cuid())
+  name            String
+  email           String       @unique
+  emailVerified   DateTime?
+  image           String?
+  admin           Boolean      @default(false)
+  mentor          Boolean      @default(false)
+  roles           EventRoles[]
+  claimedTickets  Ticket[]     @relation(name: "ClaimedTickets")
+  authoredTickets Ticket[]     @relation(name: "AuthoredTickets")
+  accounts        Account[]
+  sessions        Session[]
+  updatedTime     DateTime     @updatedAt
+
+  @@index([admin])
+  @@index([email])
+}
+
+model Ticket {
+  id           String    @id @default(cuid())
+  authorName   String
+  issue        String
+  location     String
+  contact      String
+  isResolved   Boolean   @default(false)
+  resolvedTime DateTime?
+  isClaimed    Boolean   @default(false)
+  claimedTime  DateTime?
+  claimant     User?     @relation(name: "ClaimedTickets", fields: [claimantId], references: [id])
+  claimantId   String?
+  author       User      @relation(name: "AuthoredTickets", fields: [authorId], references: [id])
+  authorId     String
+  event        Event?    @relation(name: "EventTickets", fields: [eventId], references: [id])
+  eventId      String?
+  updatedTime  DateTime  @updatedAt
+  publishTime  DateTime  @default(now())
+
+  @@index(fields: [isResolved])
+  @@index(fields: [isClaimed])
+}
+
+model Event {
+  id          String         @id @default(cuid())
+  name        String
+  isActive    Boolean
+  url         String?
+  bannerText  String?
+  settings    EventSetting[] @relation(name: "EventSettings")
+  roles       EventRoles[]   @relation(name: "EventRoles")
+  tickets     Ticket[]       @relation(name: "EventTickets")
+  createdTime DateTime       @default(now())
+  updatedTime DateTime       @updatedAt
+}
+
+model EventSetting {
+  id          String   @id @default(cuid())
+  event       Event    @relation(name: "EventSettings", fields: [eventId], references: [id])
+  eventId     String
+  key         String
+  value       String
+  createdTime DateTime @default(now())
+  updatedTime DateTime @updatedAt
+}
+
+//Admins should persist over events, but not mentors
+model EventRoles {
+  event       Event    @relation(name: "EventRoles", fields: [eventId], references: [id])
+  eventId     String
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mentor      Boolean  @default(false)
+  createdTime DateTime @default(now())
+  updatedTime DateTime @updatedAt
+
+  @@id([eventId, userId])
+}
+
+model VerificationToken {
+  id         Int      @id @default(autoincrement())
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
